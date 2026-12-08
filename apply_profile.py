@@ -9,20 +9,19 @@ what the panel shows as a new profile.
 
 Before running: open the panel, go to T598 Settings, select profile 3.
 
-This script never clicks APPLY. It fills in the controls and checks them; you
-review and click APPLY yourself (that is what writes to the wheel). To throw
-away what it filled in, click LOAD FROM DEVICE.
+This script never clicks APPLY. It fills in the controls by keyboard and
+checks them; you review and click APPLY yourself (that is what writes to the
+wheel). To throw away what it filled in, click LOAD FROM DEVICE.
 
-While it runs it moves your real mouse; don't touch it until it's done.
+Keep the panel in front while it runs: keystrokes go to the front window.
 """
 
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 
-import panel
+from panel import SETTINGS, Panel, PanelError
 
 PROFILES_FILE = Path(__file__).resolve().parent / "profiles.json"
 TARGET_SLOT = "3"  # the only panel profile this tool ever fills in
@@ -46,10 +45,10 @@ def validate(name, profile):
     against the options the panel actually shows."""
     errors = []
     for key, value in settings_of(profile).items():
-        if key not in panel.SETTINGS:
-            errors.append(f"unknown setting '{key}' (known: {', '.join(panel.SETTINGS)})")
+        if key not in SETTINGS:
+            errors.append(f"unknown setting '{key}' (known: {', '.join(SETTINGS)})")
             continue
-        kind = panel.SETTINGS[key][1]
+        kind = SETTINGS[key][1]
         if kind == "slider" and not (isinstance(value, int) and 0 <= value <= 100):
             errors.append(f"{key} must be a whole number 0-100, got {value!r}")
         elif kind == "angle" and not (isinstance(value, int) and 140 <= value <= 1080):
@@ -81,125 +80,55 @@ def confirm(question, default_yes=False):
     return answer in ("y", "yes") or (default_yes and answer == "")
 
 
-# ---------------------------------------------------------------- panel checks
-
-def open_settings_page():
+def open_panel():
     """Find the panel and make sure profile 3 is the one on screen."""
-    win = panel.find_window()
-    rows = panel.setting_rows(win)  # exits if the Settings page isn't open
-    slot = panel.selected_slot(win)
-    if slot != TARGET_SLOT:
-        # We don't switch tabs ourselves: it's not known whether selecting a
-        # tab changes the wheel's active profile.
-        raise SystemExit(f"Profile {slot} is selected in the panel. Select profile {TARGET_SLOT} and run again.")
-    return win, rows
-
-
-# ---------------------------------------------------------------- applying
-
-def make_visible(items):
-    """Expand the setting's section if collapsed, then scroll it into view."""
-    drawer = items[0].parent()
-    try:
-        if drawer.get_expand_state() == 0:  # 0 = collapsed
-            drawer.expand()
-            time.sleep(0.4)
-    except Exception:
-        pass  # no ExpandCollapse pattern: nothing to expand
-    try:
-        items[0].iface_scroll_item.ScrollIntoView()
-        time.sleep(0.3)
-    except Exception:
-        pass
-
-
-def set_choice(key, items, value):
-    options = panel._option_groups(items)
-    match = [el for el in options if el.element_info.name.upper() == value.upper()]
-    if not match:
-        valid = ", ".join(el.element_info.name.upper() for el in options)
-        raise ValueError(f'"{value}" is not an option for {key} (options: {valid})')
-    panel.click(match[0])
-    time.sleep(0.3)
-
-
-def set_angle(items, value):
-    box = next(el for el in items if panel._aid(el) == "ValueEntryInput")
-    panel.click(box)
-    # Select everything in the box, type the number, Enter to commit.
-    box.type_keys("^a{BACKSPACE}" + str(value) + "{ENTER}", pause=0.03)
-    time.sleep(0.5)
-
-
-def apply(win, rows, target):
-    # MODE first: it may be a preset that changes other settings.
-    order = sorted(target, key=lambda k: k != "mode")
-    panel.bring_to_front(win)
-    for key in order:
-        if key not in rows:
-            print(f"  {key}: not found on the page, skipped")
-            continue
-        items = rows[key]
-        want = target[key]
-        if panel.read_value(key, items) == want:
-            continue
-        make_visible(items)
-        kind = panel.SETTINGS[key][1]
-        try:
-            if kind == "slider":
-                panel.set_slider(key, items, want)
-            elif kind == "angle":
-                set_angle(items, want)
-            else:
-                set_choice(key, items, want)
-        except Exception as e:
-            print(f"  {key}: could not set ({e})")
-
-
-def report(win, target):
-    """Read everything back and show target vs what the panel now shows."""
-    actual = panel.read_settings(win)
-    bad = 0
-    print(f"\n  {'setting':16} {'wanted':>10} {'panel':>10}")
-    for key in target:
-        ok = actual.get(key) == target[key]
-        bad += not ok
-        print(f"  {key:16} {target[key]!s:>10} {actual.get(key)!s:>10}  {'ok' if ok else '<-- MISMATCH'}")
-    return bad
+    p = Panel()
+    if p.slot() != TARGET_SLOT:
+        raise PanelError(f"Profile {p.slot()} is selected in the panel. "
+                         f"Select profile {TARGET_SLOT} and run again.")
+    return p
 
 
 # ---------------------------------------------------------------- commands
 
-def cmd_apply(path, profiles, name):
+def cmd_apply(profiles, name):
     if name not in profiles:
         raise SystemExit(f'No profile "{name}". Have: {", ".join(profiles)}')
     validate(name, profiles[name])
     target = settings_of(profiles[name])
-    win, rows = open_settings_page()
+    p = open_panel()
 
-    print(f'\nFilling "{name}" into panel profile {TARGET_SLOT}. Hands off the mouse...')
-    apply(win, rows, target)
-    bad = report(win, target)
+    print(f'\nFilling "{name}" into panel profile {TARGET_SLOT}. Keep the panel in front...')
+    p.bring_to_front()
+    # MODE first: it may be a preset that changes other settings.
+    for key in sorted(target, key=lambda k: k != "mode"):
+        p.set(key, target[key], TARGET_SLOT)
 
-    missing = [k for k in panel.SETTINGS if k not in target]
+    actual = p.read_all()
+    bad = [k for k in target if actual[k] != target[k]]
+    print(f"\n  {'setting':16} {'wanted':>10} {'panel':>10}")
+    for key in target:
+        mark = "ok" if key not in bad else "<-- MISMATCH"
+        print(f"  {key:16} {target[key]!s:>10} {actual[key]!s:>10}  {mark}")
+    missing = [k for k in SETTINGS if k not in target]
     if missing:
         print(f"\n  (not in this profile, left as they were: {', '.join(missing)})")
     if bad:
-        print(f"\n{bad} setting(s) did not match. Fix them by hand or run again.")
-    print("\nNothing has been sent to the wheel. Review the panel, then click APPLY")
+        print(f"\n{len(bad)} setting(s) did not match. Fix them by hand or run again.")
+    else:
+        print(f"\nAll {len(target)} settings match.")
+    print("Nothing has been sent to the wheel. Review the panel, then click APPLY")
     print("to write it, or LOAD FROM DEVICE to discard.")
 
 
 def cmd_save(path, profiles, name):
     if name in profiles and not confirm(f'"{name}" already exists. Overwrite?'):
         sys.exit(0)
-    win, _rows = open_settings_page()
+    p = open_panel()
     if confirm("Click LOAD FROM DEVICE first, so you save what is on the wheel "
                "(discards unapplied edits in the panel)?", default_yes=True):
-        panel.bring_to_front(win)
-        panel.click(panel.find_text(win, "LOAD FROM DEVICE"))
-        time.sleep(3)
-    values = panel.read_settings(win)
+        p.load_from_device()
+    values = p.read_all()
     unknown = [k for k, v in values.items() if v is None]
     if unknown:
         raise SystemExit(f"Could not read: {', '.join(unknown)}. Nothing saved.")
@@ -221,13 +150,16 @@ def main():
     args = ap.parse_args()
 
     profiles = load_profiles(args.file)
-    if args.list:
-        for n in profiles:
-            print(n)
-    elif args.save:
-        cmd_save(args.file, profiles, args.save)
-    else:
-        cmd_apply(args.file, profiles, args.name or pick(profiles))
+    try:
+        if args.list:
+            for n in profiles:
+                print(n)
+        elif args.save:
+            cmd_save(args.file, profiles, args.save)
+        else:
+            cmd_apply(profiles, args.name or pick(profiles))
+    except PanelError as e:
+        raise SystemExit(f"Error: {e}")
 
 
 if __name__ == "__main__":

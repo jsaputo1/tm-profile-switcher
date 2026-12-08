@@ -30,7 +30,8 @@ run on any other profile, and it never switches tabs itself.
 
 Applying sets each control, reads everything back and prints a wanted/panel table.
 Then click **APPLY** in the panel to write to the wheel, or **LOAD FROM DEVICE** to discard.
-The script moves the real mouse, so don't touch it while it runs. It works on any monitor.
+Settings are typed in with the keyboard. Keep the panel in front while it runs: if another
+window comes to the front, the script stops and says so.
 
 `--save` offers to click LOAD FROM DEVICE first, so you save what is on the wheel
 rather than unapplied edits.
@@ -97,12 +98,20 @@ What UI Automation gives us:
 
 - **Reading works for everything.** Slider values appear as text (`ThumbValue` = "90%").
   The selected option in each group is the only one marked keyboard-focusable.
-- **ROTATION ANGLE has a real text box** (`ValueEntryInput`) with the Value pattern,
-  so it can be set cleanly.
-- **Nothing else can be set through UIA.** The sliders are not Slider controls: there is
-  no RangeValue, only a thumb image and labels. The option buttons have no Invoke or
-  SelectionItem pattern. Setting these takes real mouse clicks or drags. Their screen
-  positions come from UIA bounding rectangles, so nothing needs hardcoding, and the
-  result can be checked by reading the value back.
-- Collapsed sections report their controls as offscreen with an empty rectangle. They have
-  to be expanded or scrolled into view (ExpandCollapse and ScrollItem are supported) before clicking.
+- **Nothing can be set through UIA directly.** The sliders have no RangeValue pattern, and
+  the option buttons have no Invoke or SelectionItem pattern. Setting the rotation angle
+  box's Value through UIA is ignored by the panel.
+- **Everything can be set from the keyboard**, so `panel.py` does not use the mouse to set
+  values. Each control is focused through UIA, not by screen position:
+
+  | Control | How it is set |
+  | --- | --- |
+  | Option buttons | Focus the selected option; Left/Right moves the selection one option |
+  | Sliders | Focus the row's Help button, then Tab (the slider has no UIA element of its own). Each Left/Right is exactly 1%; Home, End, PgUp/PgDn do nothing. |
+  | Rotation angle | Focus the text box, Ctrl+A, type the number, Enter. The panel clamps to 140–1080. |
+
+  Keystrokes go to the front window. Before every key, the script checks that the panel is
+  still in front and still on the same profile tab, and stops if not.
+- **LOAD FROM DEVICE** is the only mouse click. Before clicking, the script asks Windows what
+  is under that point and only clicks if it is the button.
+- **The panel has no sign of unapplied edits.** APPLY looks the same either way.
