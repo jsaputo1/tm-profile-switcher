@@ -21,25 +21,35 @@ python -m venv .venv
 Open the panel and go to the **T598 Settings** page.
 
 ```powershell
-.venv\Scripts\python apply_profile.py                          # pick a file, then a profile
-.venv\Scripts\python apply_profile.py F125-PC --slot 3         # load bank/F125-PC.json into profile 3
-.venv\Scripts\python apply_profile.py --save GT7-PS5 --slot 1  # save profile 1 as bank/GT7-PS5.json
-.venv\Scripts\python apply_profile.py --list                   # list bank files
+.venv\Scripts\python tm.py list                       # bank files
+.venv\Scripts\python tm.py scan                       # which bank file is in profiles 1, 2, 3
+.venv\Scripts\python tm.py compare F125-PC --slot 2   # profile 2 vs bank/F125-PC.json
+.venv\Scripts\python tm.py load F125-PC --slot 3      # fill bank/F125-PC.json into profile 3
+.venv\Scripts\python tm.py export GT7-PS5 --slot 1    # save profile 1 as bank/GT7-PS5.json
 ```
 
-Loading sets each control, reads everything back and prints a wanted/panel table.
-Then click **APPLY** in the panel to write to the wheel, or **LOAD FROM DEVICE** to discard.
-Settings are typed in with the keyboard. Keep the panel in front while it runs: if another
-window comes to the front, the script stops and says so.
+Leave out the name or `--slot` to be asked.
+
+| Command | What it does |
+| --- | --- |
+| `scan` | Reads profiles 1–3 and prints `Profile 1 - X.json`, or `No match (closest: Y.json, 2 differences)`. |
+| `compare` | One row per setting, marking each as same or different. |
+| `load` | Sets each control, reads everything back and prints a wanted/panel table. Then click **APPLY** in the panel to write to the wheel, or **LOAD FROM DEVICE** to discard. |
+| `export` | Saves a profile as it is on the wheel. If the profile is already on screen, it offers LOAD FROM DEVICE first, in case of unapplied edits. |
+
+A bank file matches a profile when every setting in the file equals the profile's value.
+Exported files contain all settings. A hand-written file that leaves some out matches on
+the settings it has.
+
+Settings are typed in with the keyboard. Keep the panel in front while `load` runs: if
+another window comes to the front, it stops and says so.
 
 **Switching profiles.** Selecting another profile tab also makes it the wheel's active
-profile, so the script asks before it switches. Switching loads that profile from the wheel.
-If the profile on screen has unapplied edits, the panel asks whether to discard them. The
-script always cancels that dialog and stops, so your edits are never lost.
-
-`--save` reads what is on the wheel. It either switches to the profile, which loads it,
-or, if the profile is already on screen, offers LOAD FROM DEVICE first.
-
+profile, so every command asks before it switches. Switching loads that profile from the
+wheel, about 4 s per step. `scan`, `compare` and `export` switch back to the profile you
+started on. `load` stays on the profile it filled in, so you can APPLY there. If the
+profile on screen has unapplied edits, the panel asks whether to discard them. The tool
+always cancels that dialog and stops, so your edits are never lost.
 ## The bank
 
 `bank/` holds one JSON file per setup. The file name is the profile name. The folder is

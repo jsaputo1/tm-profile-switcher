@@ -322,6 +322,28 @@ class Panel:
                 raise PanelError(f"Could not switch from profile {current} (the tab did not change).")
             self._settle()
 
+    def read_profiles(self, slots=("1", "2", "3")):
+        """Read several profiles by switching to each, then switch back to the
+        profile that was selected at the start (also on error).
+
+        NOTE: switching changes the wheel's active profile while this runs.
+        If the profile on screen has unapplied edits this stops before
+        switching (see select_slot), so edits are never discarded.
+        Returns {slot: values}.
+        """
+        start = self.slot()
+        result = {}
+        # Read the one on screen first, then the rest in tab order.
+        order = sorted(slots, key=lambda s: (s != start, s))
+        try:
+            for s in order:
+                self.select_slot(s)
+                result[s] = self.read_all()
+        finally:
+            if start in ("1", "2", "3") and self.slot() != start and not self._popups():
+                self.select_slot(start)
+        return result
+
     def _settle(self, timeout=8):
         """After a profile switch the page reloads from the wheel: re-find the
         controls and wait until two reads in a row agree."""

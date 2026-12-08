@@ -20,7 +20,8 @@ from pathlib import Path
 
 from panel import SETTINGS
 
-BANK_DIR = Path(__file__).resolve().parent / "bank"
+DEFAULT_FOLDER = Path(__file__).resolve().parent / "bank"
+_folder = DEFAULT_FOLDER
 BAD_NAME_CHARS = set('\\/:*?"<>|')
 
 
@@ -28,15 +29,29 @@ class BankError(Exception):
     """A problem with a bank file; the message is meant to be shown as is."""
 
 
+def folder():
+    """The bank folder in use."""
+    return _folder
+
+
+def set_folder(path):
+    """Use another folder as the bank (the window lets the user choose one)."""
+    global _folder
+    path = Path(path)
+    if not path.is_dir():
+        raise BankError(f"{path} is not a folder.")
+    _folder = path
+
+
 def names():
     """Names of all profiles in the bank, sorted (case-insensitive)."""
-    if not BANK_DIR.exists():
+    if not _folder.exists():
         return []
-    return sorted((p.stem for p in BANK_DIR.glob("*.json")), key=str.lower)
+    return sorted((p.stem for p in _folder.glob("*.json")), key=str.lower)
 
 
 def path_of(name):
-    return BANK_DIR / f"{name}.json"
+    return _folder / f"{name}.json"
 
 
 def check_name(name):
@@ -87,12 +102,61 @@ def load(name):
 
 
 def save(name, values, note="", overwrite=False):
-    """Write a profile to bank/<name>.json. Returns the path."""
+    """Write a profile to <bank folder>/<name>.json. Returns the path."""
     name = check_name(name)
     path = path_of(name)
     if path.exists() and not overwrite:
         raise BankError(f'"{path.name}" already exists.')
-    BANK_DIR.mkdir(exist_ok=True)
+    _folder.mkdir(exist_ok=True)
     data = ({"_notes": note} if note else {}) | values
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
+
+
+# ---------------------------------------------------------------- matching
+
+def differences(panel_values, file_values):
+    """Settings where a file differs from what a profile holds. Settings the
+    file leaves out don't count (loading it would leave them alone)."""
+    return [k for k, v in file_values.items() if panel_values.get(k) != v]
+
+
+def find_matches(panel_values):
+    """Compare one profile's values against every bank file.
+
+    Returns (matches, closest, broken):
+      matches: names of files that match exactly
+      closest: (name, number_of_differences) of the nearest non-matching
+               file, or None if the bank has no usable files
+      broken:  {name: error message} for files that couldn't be read
+    """
+    matches, scored, broken = [], [], {}
+    for name in names():
+        try:
+            values, _note = load(name)
+        except BankError as e:
+            broken[name] = str(e)
+            continue
+        n = len(differences(panel_values, values))
+        if n == 0:
+            matches.append(name)
+        else:
+            scored.append((n, name))
+    closest = None
+    if scored:
+        n, name = min(scored, key=lambda s: (s[0], s[1].lower()))  # fewest differences
+        closest = (name, n)
+    return matches, closest, broken
+
+
+def compare_rows(panel_values, file_values):
+    """One row per setting: (key, profile value, file value, status).
+    status is "same", "different" or "not in file"."""
+    rows = []
+    for key in SETTINGS:
+        if key not in file_values:
+            rows.append((key, panel_values.get(key), None, "not in file"))
+        else:
+            same = panel_values.get(key) == file_values[key]
+            rows.append((key, panel_values.get(key), file_values[key], "same" if same else "different"))
+    return rows
