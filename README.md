@@ -33,6 +33,21 @@ Every action that would switch the panel's profile asks first. Errors and confir
 appear as dialogs, and the line at the bottom shows progress. While settings are being typed
 in, the panel comes to the front: don't click anything until it's done.
 
+## Portable exe
+
+`build.bat` makes **dist\T598 Profile Switcher.exe**, a single file of about 13 MB that
+runs without Python installed. Copy it anywhere. It keeps `bank\` and `settings.json` in its
+own folder, so the tool and your profiles travel together.
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-dev.txt   # once: adds PyInstaller
+.\build.bat
+```
+
+The exe isn't code-signed, so on first run Windows SmartScreen may say "Windows protected
+your PC". Click **More info → Run anyway**. It starts in about 2 s, because a one-file exe
+unpacks itself on each launch.
+
 ## Command line
 
 The same actions are available from a terminal:

@@ -11,3 +11,8 @@ bank/
 
 # Window settings (remembers your bank folder)
 settings.json
+
+# PyInstaller build output (build.bat)
+build/
+dist/
+*.spec

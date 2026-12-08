@@ -16,11 +16,23 @@ See SETTINGS in panel.py for every key.
 """
 
 import json
+import sys
 from pathlib import Path
 
 from fields import SETTINGS
 
-DEFAULT_FOLDER = Path(__file__).resolve().parent / "bank"
+
+def _app_dir():
+    """The folder the tool lives in. As a one-file exe, the code itself runs
+    from a temporary unpack folder that is deleted on exit, so use the exe's
+    own folder instead (keeps bank/ and settings.json next to the exe)."""
+    if getattr(sys, "frozen", False):  # set by PyInstaller
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+APP_DIR = _app_dir()
+DEFAULT_FOLDER = APP_DIR / "bank"
 _folder = DEFAULT_FOLDER
 BAD_NAME_CHARS = set('\\/:*?"<>|')
 

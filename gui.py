@@ -27,8 +27,7 @@ import bank
 from bank import BankError
 from fields import SETTINGS, nice_label
 
-APP_DIR = Path(__file__).resolve().parent
-CONFIG_FILE = APP_DIR / "settings.json"  # remembers the bank folder (git-ignored)
+CONFIG_FILE = bank.APP_DIR / "settings.json"  # remembers the bank folder (git-ignored)
 SLOTS = ("1", "2", "3")
 
 COLORS = {"info": "#333333", "busy": "#1a5fb4", "ok": "#26803a", "warn": "#b35c00",
