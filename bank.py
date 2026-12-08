@@ -18,7 +18,7 @@ See SETTINGS in panel.py for every key.
 import json
 from pathlib import Path
 
-from panel import SETTINGS
+from fields import SETTINGS
 
 DEFAULT_FOLDER = Path(__file__).resolve().parent / "bank"
 _folder = DEFAULT_FOLDER

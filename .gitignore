@@ -8,3 +8,6 @@ dumps/
 
 # Personal profile bank (your own setups stay local; see examples/ for the format)
 bank/
+
+# Window settings (remembers your bank folder)
+settings.json

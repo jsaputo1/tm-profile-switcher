@@ -16,10 +16,26 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-## Usage
+## The window
 
-Open the panel and go to the **T598 Settings** page.
+Double-click **TM Profile Switcher.bat**, or run `.venv\Scripts\pythonw gui.py`. Open the
+panel on the **T598 Settings** page first.
 
+| Part | What it does |
+| --- | --- |
+| **Bank folder** | Where your profile files live. **Change...** picks another folder, and the choice is remembered in `settings.json`, which is git-ignored. **Open** shows it in Explorer. |
+| **Wheel profiles** | One row per profile: the matching bank file, or `No match (closest: X.json, N differences)`. **Check profile on screen** reads the one the panel shows, without switching. **Scan all 3 profiles** switches through 1–3 and back. |
+| **Compare...** | A table of the profile against the file selected in the bank list. Differences are highlighted, and there is a button to load the file. |
+| **Export...** | Saves the profile to the bank under a name you choose, with an optional note. |
+| **Load selected file into Profile 1/2/3** | Fills the file into that profile and checks every setting. The row then says "filled in, not applied yet". Click APPLY in the panel, then **Check profile on screen**. |
+
+Every action that would switch the panel's profile asks first. Errors and confirmations
+appear as dialogs, and the line at the bottom shows progress. While settings are being typed
+in, the panel comes to the front: don't click anything until it's done.
+
+## Command line
+
+The same actions are available from a terminal:
 ```powershell
 .venv\Scripts\python tm.py list                       # bank files
 .venv\Scripts\python tm.py scan                       # which bank file is in profiles 1, 2, 3
