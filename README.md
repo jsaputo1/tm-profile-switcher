@@ -1,8 +1,8 @@
 # tm-profile-switcher
 
-Keep any number of Thrustmaster T598 force feedback setups (per game or car) in a
-JSON file. Load one into **profile 3** of *My Thrustmaster Panel* using UI automation.
-The script fills in the controls and stops there: you click APPLY yourself.
+Keep any number of Thrustmaster T598 force feedback setups (per game or car) as JSON
+files in a bank. Load one into **profile 1, 2 or 3** of *My Thrustmaster Panel* using
+UI automation. The script fills in the controls and stops there: you click APPLY yourself.
 
 Changes in the panel only reach the wheel when **APPLY** is clicked. **LOAD FROM DEVICE**
 discards unapplied edits and shows what the wheel actually holds.
@@ -18,41 +18,47 @@ python -m venv .venv
 
 ## Usage
 
-Open the panel, go to **T598 Settings** and select **profile 3**. The script refuses to
-run on any other profile, and it never switches tabs itself.
+Open the panel and go to the **T598 Settings** page.
 
 ```powershell
-.venv\Scripts\python apply_profile.py               # pick from a numbered list
-.venv\Scripts\python apply_profile.py "F125-PC"     # apply by name
-.venv\Scripts\python apply_profile.py --save NAME   # save what the panel shows
-.venv\Scripts\python apply_profile.py --list
+.venv\Scripts\python apply_profile.py                          # pick a file, then a profile
+.venv\Scripts\python apply_profile.py F125-PC --slot 3         # load bank/F125-PC.json into profile 3
+.venv\Scripts\python apply_profile.py --save GT7-PS5 --slot 1  # save profile 1 as bank/GT7-PS5.json
+.venv\Scripts\python apply_profile.py --list                   # list bank files
 ```
 
-Applying sets each control, reads everything back and prints a wanted/panel table.
+Loading sets each control, reads everything back and prints a wanted/panel table.
 Then click **APPLY** in the panel to write to the wheel, or **LOAD FROM DEVICE** to discard.
 Settings are typed in with the keyboard. Keep the panel in front while it runs: if another
 window comes to the front, the script stops and says so.
 
-`--save` offers to click LOAD FROM DEVICE first, so you save what is on the wheel
-rather than unapplied edits.
+**Switching profiles.** Selecting another profile tab also makes it the wheel's active
+profile, so the script asks before it switches. Switching loads that profile from the wheel.
+If the profile on screen has unapplied edits, the panel asks whether to discard them. The
+script always cancels that dialog and stops, so your edits are never lost.
 
-## profiles.json
+`--save` reads what is on the wheel. It either switches to the profile, which loads it,
+or, if the profile is already on screen, offers LOAD FROM DEVICE first.
 
-One entry per profile. Keys starting with `_` (such as `_notes`) are ignored. A profile
-may leave settings out; those stay as they are in the panel.
+## The bank
+
+`bank/` holds one JSON file per setup. The file name is the profile name. Keys starting
+with `_` (such as `_notes`) are ignored. A file may leave settings out; those stay as
+they are in the panel.
 
 ```jsonc
-"F125-PC": {
+// bank/F125-PC.json
+{
   "_notes": "F1 25 (PC)",
-  "master_gain": 90, "spring": 0, "wheel_damper": 0,   // 0-100
-  "rotation_angle": 900,                                // 140-1080
+  "master_gain": 90, "spring": 0, "wheel_damper": 0,    // 0-100
+  "rotation_angle": 900,                                 // 140-1080
   "mode": "EXTREME", "friction": "OFF", "boost_low": "0" // option text as shown in the panel
 }
 ```
 
 The full list of keys, with each key's panel label and allowed options, is `SETTINGS` in
-[panel.py](panel.py). The script checks option values against the buttons the panel
-actually shows.
+[panel.py](panel.py). Files are checked before anything in the panel changes: unknown keys,
+out-of-range numbers, and options the panel doesn't offer are all reported.
 
 ## Tools (read-only)
 
@@ -114,4 +120,9 @@ What UI Automation gives us:
   still in front and still on the same profile tab, and stops if not.
 - **LOAD FROM DEVICE** is the only mouse click. Before clicking, the script asks Windows what
   is under that point and only clicks if it is the button.
-- **The panel has no sign of unapplied edits.** APPLY looks the same either way.
+- **The panel shows no sign of unapplied edits** (APPLY looks the same either way), but it
+  tracks them. Switching tabs with unapplied edits opens an in-window "UNSAVED CHANGES" popup
+  (Cancel / Continue / Close). Its Close button supports Invoke, so the script cancels it
+  without the mouse.
+- **Profile tabs** D/1/2/3: focus the selected tab, then Left/Right moves one tab. Each step
+  makes that profile active on the wheel and reloads the page from the wheel, which takes about 4 s.

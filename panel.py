@@ -279,6 +279,63 @@ class Panel:
         self._keys(slot, str(value))
         self._keys(slot, "{ENTER}", BURST_DELAY)
 
+    # ------------------------------------------------------------ profile tabs
+
+    def _popups(self):
+        """The panel's in-window dialogs (e.g. "UNSAVED CHANGES")."""
+        return [el for el in self.win.descendants(control_type="Window")
+                if el.element_info.class_name == "Popup"]
+
+    def _cancel_popups(self):
+        """Close dialogs with their Close (X) button, which cancels them. This
+        is a real button, so it's pressed through UI Automation (no mouse)."""
+        for pop in reversed(self._popups()):
+            btn = next((b for b in pop.descendants(control_type="Button")
+                        if _aid(b) == "CloseButton"), None)
+            if btn is not None:
+                btn.invoke()
+                time.sleep(0.8)
+
+    def select_slot(self, target):
+        """Switch the panel to profile tab 1, 2 or 3. NOTE: this also makes it
+        the wheel's active profile. Switching loads that profile from the wheel.
+
+        If the current profile has unapplied edits, the panel asks before
+        discarding them. We never discard them: we cancel and report instead.
+        """
+        if target not in ("1", "2", "3"):
+            raise PanelError(f"Profile must be 1, 2 or 3, not {target!r}.")
+        order = list(PROFILE_SLOTS)
+        while (current := self.slot()) != target:
+            tab = self.tabs[current]
+            self._focus(tab, lambda f: tuple(f.runtime_id) == _rid(tab), current)
+            # Left/Right on the tabs moves one profile at a time.
+            arrow = "{RIGHT}" if order.index(target) > order.index(current) else "{LEFT}"
+            self._keys(current, arrow, 1.0)
+            if self._popups():
+                self._cancel_popups()
+                raise PanelError(
+                    f"Profile {current} has unapplied edits in the panel, and switching would "
+                    f"discard them. Click APPLY to keep them or LOAD FROM DEVICE to drop them, "
+                    f"then try again.")
+            if self.slot() == current:
+                raise PanelError(f"Could not switch from profile {current} (the tab did not change).")
+            self._settle()
+
+    def _settle(self, timeout=8):
+        """After a profile switch the page reloads from the wheel: re-find the
+        controls and wait until two reads in a row agree."""
+        time.sleep(1.5)
+        end, last = time.time() + timeout, None
+        while time.time() < end:
+            self._scan_page()
+            now = self.read_all()
+            if now == last:
+                return
+            last = now
+            time.sleep(0.5)
+        raise PanelError("The panel did not finish loading the profile.")
+
     # ------------------------------------------------------------ LOAD FROM DEVICE
 
     def load_from_device(self):

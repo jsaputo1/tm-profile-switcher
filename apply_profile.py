@@ -1,77 +1,30 @@
 """
-Fill a saved FFB profile into profile 3 of My Thrustmaster Panel, or save
-what the panel shows as a new profile.
+Fill a bank profile into profile 1, 2 or 3 of My Thrustmaster Panel, or save
+a panel profile into the bank.
 
-    python apply_profile.py                 # pick a profile from a list
-    python apply_profile.py "F125-PC"       # apply one by name
-    python apply_profile.py --list          # just list profiles
-    python apply_profile.py --save NAME     # save the panel's current values
+    python apply_profile.py                          # pick a file, then a profile
+    python apply_profile.py F125-PC --slot 3         # load bank/F125-PC.json into profile 3
+    python apply_profile.py --save GT7-PS5 --slot 1  # save profile 1 as bank/GT7-PS5.json
+    python apply_profile.py --list                   # list bank files
 
-Before running: open the panel, go to T598 Settings, select profile 3.
+Before running: open the panel and go to the T598 Settings page.
+
+Switching the panel to another profile also makes it the wheel's active
+profile, so the script asks first. If the profile on screen has unapplied
+edits, the panel won't switch without discarding them; the script never
+does that. It stops and tells you instead.
 
 This script never clicks APPLY. It fills in the controls by keyboard and
 checks them; you review and click APPLY yourself (that is what writes to the
-wheel). To throw away what it filled in, click LOAD FROM DEVICE.
-
-Keep the panel in front while it runs: keystrokes go to the front window.
+wheel). Keep the panel in front while it runs: keystrokes go to the front window.
 """
 
 import argparse
-import json
 import sys
-from pathlib import Path
 
+import bank
+from bank import BankError
 from panel import SETTINGS, Panel, PanelError
-
-PROFILES_FILE = Path(__file__).resolve().parent / "profiles.json"
-TARGET_SLOT = "3"  # the only panel profile this tool ever fills in
-
-
-# ---------------------------------------------------------------- profiles file
-
-def load_profiles(path):
-    if not path.exists():
-        return {}
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def settings_of(profile):
-    """Profile entries without the "_notes"-style keys."""
-    return {k: v for k, v in profile.items() if not k.startswith("_")}
-
-
-def validate(name, profile):
-    """Catch typos before touching the panel. Choice values are checked later
-    against the options the panel actually shows."""
-    errors = []
-    for key, value in settings_of(profile).items():
-        if key not in SETTINGS:
-            errors.append(f"unknown setting '{key}' (known: {', '.join(SETTINGS)})")
-            continue
-        kind = SETTINGS[key][1]
-        if kind == "slider" and not (isinstance(value, int) and 0 <= value <= 100):
-            errors.append(f"{key} must be a whole number 0-100, got {value!r}")
-        elif kind == "angle" and not (isinstance(value, int) and 140 <= value <= 1080):
-            errors.append(f"{key} must be a whole number 140-1080, got {value!r}")
-        elif kind == "choice" and not isinstance(value, str):
-            errors.append(f'{key} must be a string such as "MID", got {value!r}')
-    if errors:
-        raise SystemExit(f'Profile "{name}" has problems:\n  ' + "\n  ".join(errors))
-
-
-def pick(profiles):
-    names = list(profiles)
-    if not names:
-        raise SystemExit(f"No profiles in {PROFILES_FILE.name}. Save one with --save NAME.")
-    for i, n in enumerate(names, 1):
-        note = profiles[n].get("_notes", "")
-        print(f"  {i:2}. {n}" + (f"  - {note}" if note else ""))
-    choice = input("Profile number (Enter to cancel): ").strip()
-    if not choice:
-        sys.exit(0)
-    if not choice.isdigit() or not 1 <= int(choice) <= len(names):
-        raise SystemExit("Not a valid number.")
-    return names[int(choice) - 1]
 
 
 def confirm(question, default_yes=False):
@@ -80,86 +33,127 @@ def confirm(question, default_yes=False):
     return answer in ("y", "yes") or (default_yes and answer == "")
 
 
-def open_panel():
-    """Find the panel and make sure profile 3 is the one on screen."""
-    p = Panel()
-    if p.slot() != TARGET_SLOT:
-        raise PanelError(f"Profile {p.slot()} is selected in the panel. "
-                         f"Select profile {TARGET_SLOT} and run again.")
-    return p
+def pick_file():
+    names = bank.names()
+    if not names:
+        raise BankError("The bank is empty. Save a profile with --save NAME.")
+    for i, n in enumerate(names, 1):
+        print(f"  {i:2}. {n}.json")
+    choice = input("File number (Enter to cancel): ").strip()
+    if not choice:
+        sys.exit(0)
+    if not choice.isdigit() or not 1 <= int(choice) <= len(names):
+        raise BankError("Not a valid number.")
+    return names[int(choice) - 1]
+
+
+def pick_slot(p, given):
+    """Use --slot if given, otherwise ask (Enter = the profile on screen)."""
+    current = p.slot()
+    if given:
+        return given
+    default = current if current in ("1", "2", "3") else None
+    hint = f" [Enter = {default}]" if default else ""
+    answer = input(f"Which panel profile, 1, 2 or 3?{hint} ").strip() or default
+    if answer not in ("1", "2", "3"):
+        raise PanelError("Profile must be 1, 2 or 3.")
+    return answer
+
+
+def go_to_slot(p, slot):
+    """Switch the panel to `slot` if needed, after asking."""
+    if p.slot() == slot:
+        return
+    if not confirm(f"The panel is on profile {p.slot()}. Switch to profile {slot}? "
+                   f"(This also makes it the wheel's active profile.)"):
+        sys.exit(0)
+    print(f"Switching to profile {slot}...")
+    p.bring_to_front()
+    p.select_slot(slot)
 
 
 # ---------------------------------------------------------------- commands
 
-def cmd_apply(profiles, name):
-    if name not in profiles:
-        raise SystemExit(f'No profile "{name}". Have: {", ".join(profiles)}')
-    validate(name, profiles[name])
-    target = settings_of(profiles[name])
-    p = open_panel()
+def cmd_apply(name, slot_arg):
+    target, note = bank.load(name)
+    p = Panel()
+    slot = pick_slot(p, slot_arg)
 
-    print(f'\nFilling "{name}" into panel profile {TARGET_SLOT}. Keep the panel in front...')
+    # Check option values against the panel before changing anything.
+    bad = [f'{k}: "{v}" is not an option (options: {", ".join(p.options(k))})'
+           for k, v in target.items() if SETTINGS[k][1] == "choice" and v not in p.options(k)]
+    if bad:
+        raise BankError(f"{name}.json has problems:\n  " + "\n  ".join(bad))
+
+    go_to_slot(p, slot)
+    print(f'\nFilling {name}.json into profile {slot}. Keep the panel in front...')
     p.bring_to_front()
     # MODE first: it may be a preset that changes other settings.
     for key in sorted(target, key=lambda k: k != "mode"):
-        p.set(key, target[key], TARGET_SLOT)
+        p.set(key, target[key], slot)
 
     actual = p.read_all()
-    bad = [k for k in target if actual[k] != target[k]]
+    wrong = [k for k in target if actual[k] != target[k]]
     print(f"\n  {'setting':16} {'wanted':>10} {'panel':>10}")
     for key in target:
-        mark = "ok" if key not in bad else "<-- MISMATCH"
+        mark = "ok" if key not in wrong else "<-- MISMATCH"
         print(f"  {key:16} {target[key]!s:>10} {actual[key]!s:>10}  {mark}")
-    missing = [k for k in SETTINGS if k not in target]
-    if missing:
-        print(f"\n  (not in this profile, left as they were: {', '.join(missing)})")
-    if bad:
-        print(f"\n{len(bad)} setting(s) did not match. Fix them by hand or run again.")
+    left_out = [k for k in SETTINGS if k not in target]
+    if left_out:
+        print(f"\n  (not in this file, left as they were: {', '.join(left_out)})")
+
+    if wrong:
+        print(f"\nProblem: {len(wrong)} setting(s) did not take. Fix them by hand or run again.")
+        print("Nothing has been sent to the wheel.")
     else:
-        print(f"\nAll {len(target)} settings match.")
-    print("Nothing has been sent to the wheel. Review the panel, then click APPLY")
-    print("to write it, or LOAD FROM DEVICE to discard.")
+        print(f"\nDone: all {len(target)} settings from {name}.json are filled into profile {slot}.")
+        print("Nothing has been sent to the wheel yet. Review the panel, then click APPLY to")
+        print("write it, or LOAD FROM DEVICE to discard.")
 
 
-def cmd_save(path, profiles, name):
-    if name in profiles and not confirm(f'"{name}" already exists. Overwrite?'):
+def cmd_save(name, slot_arg):
+    name = bank.check_name(name)
+    if bank.path_of(name).exists() and not confirm(f"{name}.json already exists. Overwrite?"):
         sys.exit(0)
-    p = open_panel()
-    if confirm("Click LOAD FROM DEVICE first, so you save what is on the wheel "
-               "(discards unapplied edits in the panel)?", default_yes=True):
-        p.load_from_device()
-    values = p.read_all()
-    unknown = [k for k, v in values.items() if v is None]
-    if unknown:
-        raise SystemExit(f"Could not read: {', '.join(unknown)}. Nothing saved.")
+    p = Panel()
+    slot = pick_slot(p, slot_arg)
+    if p.slot() == slot:
+        # Already on screen: may have unapplied edits, so offer a fresh read.
+        if confirm("Click LOAD FROM DEVICE first, so you save what is on the wheel "
+                   "(discards unapplied edits in the panel)?", default_yes=True):
+            p.load_from_device()
+    else:
+        go_to_slot(p, slot)  # switching loads the profile from the wheel
 
+    values = p.read_all()
+    unread = [k for k, v in values.items() if v is None]
+    if unread:
+        raise PanelError(f"Could not read: {', '.join(unread)}. Nothing saved.")
     note = input("Note for this profile (optional): ").strip()
-    entry = ({"_notes": note} if note else {}) | values
-    profiles[name] = entry
-    path.write_text(json.dumps(profiles, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f'Saved "{name}" to {path.name}:')
-    print(json.dumps(entry, indent=2, ensure_ascii=False))
+    path = bank.save(name, values, note, overwrite=True)
+    print(f"Done: profile {slot} saved as {path.relative_to(bank.BANK_DIR.parent)}.")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("name", nargs="?", help="profile to apply (omit to pick from a list)")
-    ap.add_argument("--list", action="store_true", help="list profiles and exit")
-    ap.add_argument("--save", metavar="NAME", help="save the panel's current values as NAME")
-    ap.add_argument("--file", type=Path, default=PROFILES_FILE, help="profiles file (default: profiles.json)")
+    ap.add_argument("name", nargs="?", help="bank file to load (omit to pick from a list)")
+    ap.add_argument("--slot", choices=("1", "2", "3"), help="panel profile to use (omit to be asked)")
+    ap.add_argument("--save", metavar="NAME", help="save a panel profile as bank/NAME.json")
+    ap.add_argument("--list", action="store_true", help="list bank files and exit")
     args = ap.parse_args()
 
-    profiles = load_profiles(args.file)
     try:
         if args.list:
-            for n in profiles:
-                print(n)
+            for n in bank.names():
+                print(f"{n}.json")
         elif args.save:
-            cmd_save(args.file, profiles, args.save)
+            cmd_save(args.save, args.slot)
         else:
-            cmd_apply(profiles, args.name or pick(profiles))
-    except PanelError as e:
+            cmd_apply(args.name or pick_file(), args.slot)
+    except (PanelError, BankError) as e:
         raise SystemExit(f"Error: {e}")
+    except KeyboardInterrupt:
+        raise SystemExit("\nCancelled.")
 
 
 if __name__ == "__main__":
