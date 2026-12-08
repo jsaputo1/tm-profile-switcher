@@ -1,0 +1,18 @@
+{
+  "_notes": "Example profile showing every setting. Copy into bank/ and rename to use it.",
+  "master_gain": 75,
+  "mode": "SPORT",
+  "spring": 0,
+  "wheel_damper": 10,
+  "rotation_angle": 540,
+  "truck_mode": "NONE",
+  "end_stop": "MID",
+  "game_damper": "MID",
+  "boost_low": "0",
+  "boost_high": "+1",
+  "friction": "LOW",
+  "speed": "HIGH",
+  "inertia": "MID",
+  "gear_jolt": "LOW",
+  "engine_roar": "OFF"
+}

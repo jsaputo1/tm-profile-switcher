@@ -42,7 +42,9 @@ or, if the profile is already on screen, offers LOAD FROM DEVICE first.
 
 ## The bank
 
-`bank/` holds one JSON file per setup. The file name is the profile name. Keys starting
+`bank/` holds one JSON file per setup. The file name is the profile name. The folder is
+git-ignored, so your own setups stay local. [examples/Example-GT3.json](examples/Example-GT3.json)
+shows every setting: copy it into `bank/` to try it. Keys starting
 with `_` (such as `_notes`) are ignored. A file may leave settings out; those stay as
 they are in the panel.
 

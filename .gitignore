@@ -5,3 +5,6 @@ __pycache__/
 
 # Output from the inspection/snapshot tools (machine-specific, regenerate any time)
 dumps/
+
+# Personal profile bank (your own setups stay local; see examples/ for the format)
+bank/
