@@ -1,0 +1,2 @@
+# Only direct dependency. pywinauto pulls in comtypes, pywin32 and six.
+pywinauto==0.6.9

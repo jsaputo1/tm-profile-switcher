@@ -1,0 +1,7 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Output from the inspection/snapshot tools (machine-specific, regenerate any time)
+dumps/
